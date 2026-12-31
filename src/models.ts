@@ -36,7 +36,7 @@ export function automaticEffort(provider:Provider,models:Model[],id:string,defau
     const override=target?.defaultEffort??models[0]?.defaultEffort
     if(override&&Object.hasOwn(levels,override))return override
     const resolved=id&&defaultName?.toLowerCase().startsWith('claude '+id+' ')?defaultName:name
-    return claudeEffort(resolved)
+    return claudeEffort(resolved)??claudeEffort(target?.label??'')
   }
   return target?.defaultEffort
 }

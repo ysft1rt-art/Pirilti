@@ -133,6 +133,57 @@ fn valid_model(s: &str) -> bool {
         && s.chars()
             .all(|x| x.is_ascii_alphanumeric() || "._:/-~@".contains(x))
 }
+fn claude_models(message: Option<&Value>) -> Vec<Model> {
+    let effort = env::var("CLAUDE_CODE_EFFORT_LEVEL").ok();
+    let mut list: Vec<Model> = message
+        .and_then(|m| m["response"]["response"]["models"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            let id = m["value"]
+                .as_str()
+                .filter(|id| *id != "default" && valid(id))?;
+            let name = m["displayName"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(id);
+            let label = if name.to_ascii_lowercase().starts_with("claude ") {
+                name.to_owned()
+            } else {
+                format!("Claude {name}")
+            };
+            let levels = m["supportedEffortLevels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            Some(Model {
+                id: id.into(),
+                label,
+                levels,
+                default_effort: effort.clone(),
+                vision: false,
+            })
+        })
+        .collect();
+    if list.is_empty() {
+        for id in ["sonnet", "opus", "haiku"] {
+            list.push(Model {
+                id: id.into(),
+                label: format!("Claude {}{}", id[..1].to_uppercase(), &id[1..]),
+                default_effort: effort.clone(),
+                levels: ["low", "medium", "high", "xhigh", "max"]
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                vision: false,
+            })
+        }
+    }
+    list
+}
 #[tauri::command]
 pub async fn models(provider: String) -> Vec<Model> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -197,18 +248,7 @@ pub async fn models(provider: String) -> Vec<Model> {
                 }
             }
         } else if provider == "claude" {
-            for id in ["sonnet", "opus", "haiku"] {
-                list.push(Model {
-                    id: id.into(),
-                    label: format!("Claude {}{}", id[..1].to_uppercase(), &id[1..]),
-                    default_effort: env::var("CLAUDE_CODE_EFFORT_LEVEL").ok(),
-                    levels: ["low", "medium", "high", "xhigh", "max"]
-                        .into_iter()
-                        .map(str::to_owned)
-                        .collect(),
-                    vision: false,
-                })
-            }
+            list = claude_models(metadata("claude", false).as_ref());
         } else {
             list = api::models(&provider);
         }
@@ -384,6 +424,10 @@ fn metadata(provider: &str, usage: bool) -> Option<Value> {
                 "claude" if usage => {
                     message["response"]["request_id"] == "quota" || message["request_id"] == "quota"
                 }
+                "claude" => {
+                    reported_default(&provider, &message).is_some()
+                        || message["response"]["request_id"] == "models"
+                }
                 _ => reported_default(&provider, &message).is_some(),
             };
             if done {
@@ -428,6 +472,34 @@ fn explicit_defaults() {
     assert!(reported_default("claude", &json!({})).is_none());
 }
 
+#[test]
+fn claude_model_catalog() {
+    let message = json!({"response":{"response":{"models":[
+        {"value":"default","resolvedModel":"claude-opus-5-6","displayName":"Default (recommended)","description":"Opus 5.6 · For complex work and everyday tasks","supportedEffortLevels":["low","medium","high","xhigh","max"]},
+        {"value":"opus","resolvedModel":"claude-opus-5-6","displayName":"Opus 5.6","supportedEffortLevels":["low","medium","high","xhigh","max"]},
+        {"value":"claude-opus-4-6","resolvedModel":"claude-opus-4-6","displayName":"Opus 4.6","supportedEffortLevels":["low","medium","high","max"]},
+        {"value":"claude-haiku-4-5-20251001","resolvedModel":"claude-haiku-4-5-20251001","displayName":"Haiku 4.5"}
+    ]}}});
+    let list = claude_models(Some(&message));
+    let ids = list.iter().map(|m| m.id.as_str()).collect::<Vec<_>>();
+    assert_eq!(ids, ["opus", "claude-opus-4-6", "claude-haiku-4-5-20251001"]);
+    assert_eq!(list[0].label, "Claude Opus 5.6");
+    assert_eq!(
+        list[0].levels.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["low", "medium", "high", "xhigh", "max"]
+    );
+    assert_eq!(list[1].label, "Claude Opus 4.6");
+    assert_eq!(
+        list[1].levels.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["low", "medium", "high", "max"]
+    );
+    assert!(list[2].levels.is_empty());
+    let fallback = claude_models(None);
+    assert_eq!(
+        fallback.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+        ["sonnet", "opus", "haiku"]
+    );
+}
 #[test]
 #[ignore = "requires installed providers"]
 fn local_defaults() {

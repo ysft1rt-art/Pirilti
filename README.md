@@ -69,7 +69,7 @@ Arama için seçtiğin hizmetin yerleşik araçları kullanılır. Arama sorgula
 
 - Codex için güncel Codex CLI ve kayıtlı oturum gerekir. Varsayılan modeli CLI seçer. Model listesi yerel Codex önbelleğinden okunur. Salt okunur ve geçici oturum açılır. Kabuk ve kancalar kapatılır.
 - Antigravity için agy.exe ve açık oturum gerekir. Model menüsü agy models çıktısını kullanır. Yanıt parçalar halinde gösterilir. Araç izinleri strict seçilir.
-- Claude Code için yerel claude.exe ve oturum gerekir. Tek seferlik print modu kullanılır. Arama açıkken yalnızca WebSearch ve WebFetch etkinleştirilir.
+- Claude Code için yerel claude.exe ve oturum gerekir. Model menüsü Claude Code'un bildirdiği güncel ve eski modelleri listeler. Tek seferlik print modu kullanılır. Arama açıkken yalnızca WebSearch ve WebFetch etkinleştirilir.
 - API sağlayıcıları için OpenAI uyumlu bir adres ve API anahtarı yeterlidir. Sağlayıcı listesi [models.dev](https://models.dev) kataloğundan alınır.
 - Model menüsüne elle geçerli bir model kimliği de yazabilirsin. Erişimin ve kullanım ücretlerin seçtiğin hizmete bağlıdır.
 
